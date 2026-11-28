@@ -1,5 +1,5 @@
 import { call } from './api.js';
-import { boards, myAccount, events, clippersAdmin, playtestersAdmin, applicationsAdmin, clipperProfile, joinForm, nav, date, TABS } from './view.js';
+import { boards, myAccount, events, clippersAdmin, playtestersAdmin, applicationsAdmin, appealsAdmin, clipperProfile, joinForm, nav, date, TABS } from './view.js';
 const $ = id => document.getElementById(id);
 const main = $('main'), who = $('who'), logout = $('logout'), scan = $('scan'), tabs = $('tabs'), toast = $('toast');
 const KEY = 'clippers.token';
@@ -52,7 +52,7 @@ function render() {
     main.innerHTML = p ? clipperProfile(p) : '<div class="loading">Loading profile…</div>';
     return;
   }
-  const html = t === 'account' ? myAccount(data.me) : t === 'events' ? events(data.events, owner, Date.now(), editing) : t === 'clippers' ? clippersAdmin(data.clippers || []) : t === 'playtesters' ? playtestersAdmin(data.playtesters || []) : t === 'applications' ? applicationsAdmin(data.applications || []) : boards(data.board, data.me?.username, owner);
+  const html = t === 'account' ? myAccount(data.me) : t === 'events' ? events(data.events, owner, Date.now(), editing) : t === 'clippers' ? clippersAdmin(data.clippers || []) : t === 'playtesters' ? playtestersAdmin(data.playtesters || []) : t === 'applications' ? applicationsAdmin(data.applications || []) : t === 'appeals' ? appealsAdmin(data.appeals || []) : boards(data.board, data.me?.username, owner);
   main.innerHTML = html;
   if (t === 'events' && editing) $('event-form')?.querySelector('input')?.focus();
 }
@@ -100,6 +100,8 @@ main.addEventListener('click', async e => {
   else if (a === 'code-off') { if (confirm('Take this game code? It stops working in the game.')) act(b, 'owner.code', { id: Number(b.dataset.id), active: false }, 'Access taken.'); }
   else if (a === 'code-on') act(b, 'owner.code', { id: Number(b.dataset.id), active: true }, 'Access given back.');
   else if (a === 'welcome') act(b, 'owner.welcome', { username: user }, 'Code mail sent again.');
+  else if (a === 'appeal-yes') act(b, 'owner.appeal', { id: Number(b.dataset.id), approve: true }, 'Appeal approved. Access is back and they got a mail.');
+  else if (a === 'appeal-no') { if (confirm('Reject this appeal?')) act(b, 'owner.appeal', { id: Number(b.dataset.id), approve: false }, 'Appeal rejected.'); }
   else if (a === 'approve') act(b, 'owner.approve', { username: user }, `@${user} approved. Code mail sent.`);
   else if (a === 'reject') { if (confirm(`Reject @${user}?`)) act(b, 'owner.reject', { username: user }, `@${user} rejected.`); }
   else if (a === 'ig-set') {
@@ -136,6 +138,11 @@ main.addEventListener('click', async e => {
 
 main.addEventListener('submit', async e => {
   const f = e.target;
+  if (f.id === 'appeal') {
+    e.preventDefault();
+    act(f.querySelector('button'), 'appeal', { message: f.elements.message.value }, 'Appeal sent.');
+    return;
+  }
   if (f.id === 'reason') {
     e.preventDefault();
     const until = new Date(f.elements.until.value + 'T23:59:59');

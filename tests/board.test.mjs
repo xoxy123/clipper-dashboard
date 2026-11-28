@@ -266,3 +266,24 @@ test('the owner reaches a profile from the clippers table and the leaderboard; a
   assert.match(boards(board, '', true), /href="#clipper\/powwdurr"/);
   assert.match(boards(board, ''), /href="https:\/\/www\.tiktok\.com\/@powwdurr"/);
 });
+
+import { lastShredboundPosts, withShredboundViews } from '../supabase/functions/clippers/board.js';
+import { appealsAdmin } from '../src/view.js';
+test('only videos about Shredbound count, for the rule and for views', () => {
+  const now = Date.parse('2026-11-28T12:00:00Z');
+  const rows = [
+    { username: 'a', platform: 'tiktok', posted_at: '2026-11-27T10:00:00Z', caption: 'my cat', views: 90000 },
+    { username: 'a', platform: 'tiktok', posted_at: '2026-11-20T10:00:00Z', caption: 'sick line #shredbound', views: 500 },
+    { username: 'a', platform: 'tiktok', posted_at: '2026-11-27T12:00:00Z', caption: null, views: 10 },
+    { username: 'b', platform: 'tiktok', posted_at: '2026-11-26T10:00:00Z', caption: 'Shredbound rail combo', views: 2000 },
+  ];
+  const { last, unread } = lastShredboundPosts(rows);
+  assert.equal(last.get('a'), '2026-11-20T10:00:00.000Z', 'the cat video does not count');
+  assert.equal(unread.get('a'), '2026-11-27T12:00:00.000Z');
+  const s = withShredboundViews(summarize([acc('a'), acc('b')], []), rows, now);
+  assert.deepEqual(s.views.map(r => [r.username, r.latest.views]), [['b', 2000], ['a', 500]]);
+  assert.deepEqual(s.improved.map(r => [r.username, r.gained.views]), [['b', 2000], ['a', 0]]);
+  const html = appealsAdmin([{ id: 1, username: 'a', message: 'I posted, look', createdAt: '2026-11-28T10:00:00Z', status: 'pending' }], now);
+  assert.match(html, /1 waiting/);
+  assert.match(html, /data-act="appeal-yes" data-id="1"/);
+});

@@ -38,7 +38,7 @@ export const APPEAL = 'To appeal, DM <b>willll0838</b> on Discord or mail <a hre
 
 // ------------------------------------------------------------------ frame
 
-export const TABS = { clipper: [['board', 'Leaderboard'], ['account', 'My account'], ['events', 'Events']], owner: [['applications', 'Applications'], ['board', 'Leaderboard'], ['events', 'Events'], ['clippers', 'Clippers'], ['playtesters', 'Playtesters']] };
+export const TABS = { clipper: [['board', 'Leaderboard'], ['account', 'My account'], ['events', 'Events']], owner: [['applications', 'Applications'], ['appeals', 'Appeals'], ['board', 'Leaderboard'], ['events', 'Events'], ['clippers', 'Clippers'], ['playtesters', 'Playtesters']] };
 export const nav = (role, current) => TABS[role].map(([id, label]) => `<a href="#${id}"${id === current ? ' aria-current="page"' : ''}>${label}</a>`).join('');
 
 // ------------------------------------------------------------------ leaderboard
@@ -59,8 +59,8 @@ export function boards(b, me = '', owner = false) {
   const improved = podium(b.topImproved, me, r => signed(r.gained), r => r.followersGained == null ? 'views this week' : `${signed(r.followersGained)} followers`, owner)
     || '<p class="empty">Needs a week of scans. Check back in a few days.</p>';
   return `<section aria-labelledby="lb"><div class="section-head"><h1 id="lb">Leaderboard</h1><span class="eyebrow">${b.total} clipper${b.total === 1 ? '' : 's'} · updated daily</span></div>
-<div class="boards"><article class="board"><h2>Most views</h2><p class="rule muted">Total views on all videos on the profile.${owner ? ' Click a name for their profile.' : ''}</p>${views}${fullTable(b.viewsBoard, me, [['Views', r => num(r.views)]], owner)}</article>
-<article class="board"><h2>Most improved</h2><p class="rule muted">Most views gained in the last 7 days.</p>${improved}${fullTable(b.improvedBoard, me, [['Gained', r => signed(r.gained)]], owner)}</article></div></section>`;
+<div class="boards"><article class="board"><h2>Most views</h2><p class="rule muted">Total views on their videos about Shredbound (#shredbound in the caption).${owner ? ' Click a name for their profile.' : ''}</p>${views}${fullTable(b.viewsBoard, me, [['Views', r => num(r.views)]], owner)}</article>
+<article class="board"><h2>Most improved</h2><p class="rule muted">Views on Shredbound videos posted in the last 7 days.</p>${improved}${fullTable(b.improvedBoard, me, [['Gained', r => signed(r.gained)]], owner)}</article></div></section>`;
 }
 
 // ------------------------------------------------------------------ my account
@@ -74,7 +74,7 @@ const scanError = { not_found: "TikTok couldn't find this username. Message will
 
 const STATUS = {
   active: ['ok', 'Active', 'Your code works in the game.'],
-  lost: ['bad', 'Lost access', 'You played without posting a video for 3 days.'],
+  lost: ['bad', 'Lost access', 'You didn\'t post videos about Shredbound like promised.'],
   taken: ['bad', 'Access taken', 'The owner took your access.'],
   none: ['bad', 'No code', 'Message willll0838 on Discord.'],
 };
@@ -97,9 +97,9 @@ export function gameAccess(a, now = Date.now()) {
     ? `<div class="reason-now"><p><span class="eyebrow">Your reason</span><br>${esc(a.reason.reason)}</p><p class="muted">Until ${esc(dateTime(a.reason.until))}</p><button class="text-button" data-act="reason-end">End my reason</button></div>`
     : blocked ? '' : `<details class="reason-form"><summary>Can't post for a while? Give a reason</summary><form id="reason" class="stack"><label>Why can't you post?<textarea name="reason" maxlength="500" required minlength="3" placeholder="Sick, travelling, exams…"></textarea></label><label>Until<input type="date" name="until" required min="${esc(isoDay(now + 86400e3))}" max="${esc(isoDay(now + 30 * 86400e3))}"></label><button class="primary" type="submit">Send reason</button></form></details>`;
   return `<article class="card access ${cls}"><div class="access-top"><div><p class="eyebrow">Game access code</p><p class="code" id="game-code">${esc(a.code || '—')}</p><button class="chip-button" data-act="copy" data-copy="${esc(a.code || '')}">Copy code</button></div><div class="status ${cls}"><b>${word}</b><span>${line}</span></div></div>
-${blocked ? `<p class="appeal">${APPEAL}</p>` : rule}
+${blocked ? `<p class="appeal">You lost access because you didn\'t post videos about Shredbound for 3 days while playing. Appeal below and we\'ll look at it.</p>${appealForm(a)}<p class="note">${APPEAL.replace('To appeal, ', 'Or ')}</p>` : rule}
 <dl class="facts"><div><dt>Last video</dt><dd>${a.lastVideoAt ? `${rel(a.lastVideoAt, now)}` : 'none seen yet'}</dd></div><div><dt>Last played</dt><dd>${a.lastPlayedAt ? rel(a.lastPlayedAt, now) : 'not yet'}</dd></div></dl>
-<p class="rulebox"><b>The rule:</b> post a TikTok (or an Instagram post or reel, once you add your Instagram below) at least every 3 days. If you play Shredbound and haven't posted for 3 days, your code stops working. Not playing at all? Then you're fine.</p>
+<p class="rulebox"><b>The rule:</b> post a video <b>about Shredbound</b> on TikTok (or Instagram, once you add it below) at least every 3 days, with <b>#shredbound</b> in the caption. Other videos don't count. If you play Shredbound and haven't posted for 3 days, your code stops working. Not playing at all? Then you're fine.</p>
 ${reason}</article>`;
 }
 const isoDay = t => new Date(t - new Date(t).getTimezoneOffset() * 60e3).toISOString().slice(0, 10);
@@ -334,6 +334,27 @@ export function playtestersAdmin(list, now = Date.now()) {
 <p class="note">Paid Shredbound orders appear here with the buyer’s checkout email, personal game code and delivery method.</p>
 ${active.length ? table(active) : '<p class="empty">Nobody yet.</p>'}
 ${off.length ? `<details class="all"><summary>No access (${off.length})</summary>${table(off)}</details>` : ''}</section>`;
+}
+
+// ------------------------------------------------------------------ appeals
+
+// A clipper who lost access writes why; the owner decides in the Appeals tab.
+function appealForm(a) {
+  if (a.appeal?.status === 'pending') return `<p class="note">Your appeal is sent. You get a mail when it is approved.</p>`;
+  return `<form id="appeal" class="stack reason-form"><label>Your appeal<textarea name="message" maxlength="1000" required minlength="3" placeholder="Why should you get access back? Links to your Shredbound videos help."></textarea></label><button class="primary" type="submit">Send appeal</button></form>`;
+}
+
+// Owner only: appeals from clippers who lost access. Approve gives access back (their 3 days
+// restart) and mails them; Reject keeps it taken.
+export function appealsAdmin(list, now = Date.now()) {
+  const pending = list.filter(a => a.status === 'pending'), done = list.filter(a => a.status !== 'pending');
+  const row = a => `<tr><td><a href="#clipper/${encodeURIComponent(a.username)}">@${esc(a.username)}</a></td><td class="reason-cell">${esc(a.message)}</td><td>${rel(a.createdAt, now)}</td>
+<td class="actions">${a.status === 'pending' ? `<button class="primary small" data-act="appeal-yes" data-id="${esc(a.id)}">Approve</button><button class="text-button danger" data-act="appeal-no" data-id="${esc(a.id)}">Reject</button>` : `<span class="pill ${a.status === 'approved' ? 'ok' : 'bad'}">${esc(a.status)}</span>`}</td></tr>`;
+  const table = rows => `<div class="scroll"><table class="admin"><thead><tr><th>Clipper</th><th>Appeal</th><th>Sent</th><th></th></tr></thead><tbody>${rows.map(row).join('')}</tbody></table></div>`;
+  return `<section aria-labelledby="apl"><div class="section-head"><h1 id="apl">Appeals</h1><span class="eyebrow">${pending.length} waiting</span></div>
+<p class="note">Clippers who lost game access for not posting about Shredbound. Approve gives their access back and their 3 days start again.</p>
+${pending.length ? table(pending) : '<p class="empty">No appeals waiting.</p>'}
+${done.length ? `<details class="all"><summary>Decided (${done.length})</summary>${table(done)}</details>` : ''}</section>`;
 }
 
 // ------------------------------------------------------------------ owner: applications

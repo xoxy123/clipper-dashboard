@@ -210,3 +210,49 @@ export function postStats(posts, joinedAt) {
     lastShredboundAt: newest(sb),
   };
 }
+
+// ------------------------------------------------------------------ Shredbound clips only
+//
+// William, 2026-11-28: "a lot of ppl dont upload, and the bot says they did if they
+// just uploaded normal one ... has to be about shredbound", and "same with views".
+// Only a post whose caption names the game counts: for the 3-day rule, for the
+// leaderboard's views and for "most improved".
+
+/** Newest Shredbound post per clipper, and who has a newer post whose caption is not read yet. */
+export function lastShredboundPosts(rows) {
+  const last = new Map(), unread = new Map();
+  for (const r of rows) {
+    if (!r.posted_at) continue;
+    const t = new Date(r.posted_at).toISOString();
+    if (r.caption == null) {
+      if (!unread.has(r.username) || t > unread.get(r.username)) unread.set(r.username, t);
+    } else if (SHREDBOUND.test(r.caption)) {
+      if (!last.has(r.username) || t > last.get(r.username)) last.set(r.username, t);
+    }
+  }
+  return { last, unread };
+}
+
+/**
+ * Puts Shredbound views on the board: "views" = views on every Shredbound post,
+ * "gained" = views on Shredbound posts from the last 7 days. Re-ranks both boards.
+ */
+export function withShredboundViews(summary, rows, now = Date.now()) {
+  const total = new Map(), week = new Map();
+  for (const r of rows) {
+    if (r.platform !== 'tiktok' || !SHREDBOUND.test(r.caption ?? '')) continue;
+    const v = Number(r.views ?? r.value) || 0;
+    total.set(r.username, (total.get(r.username) || 0) + v);
+    if (r.posted_at && now - Date.parse(r.posted_at) <= 7 * DAY) week.set(r.username, (week.get(r.username) || 0) + v);
+  }
+  for (const row of summary.rows) {
+    row.latest = { ...(row.latest || {}), views: total.get(row.username) || 0 };
+    row.gained = { ...(row.gained || {}), views: week.get(row.username) || 0 };
+    delete row.viewsRank; delete row.improvedRank;
+  }
+  const views = summary.rows.slice().sort((a, b) => b.latest.views - a.latest.views || a.username.localeCompare(b.username));
+  const improved = summary.rows.slice().sort((a, b) => b.gained.views - a.gained.views || a.username.localeCompare(b.username));
+  views.forEach((r, i) => (r.viewsRank = i + 1));
+  improved.forEach((r, i) => (r.improvedRank = i + 1));
+  return { ...summary, views, improved };
+}

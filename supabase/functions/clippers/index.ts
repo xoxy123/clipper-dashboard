@@ -23,6 +23,7 @@
 // POST JSON {action, ...}:
 //   join {code, username?, email?} -> {ok, token, role, username?, mailed?}  (a new clipper gives an email and gets the welcome mail)
 //   owner.welcome {token, username}  mails a clipper's welcome again
+//   appeal {token, message} (clipper) | owner.appeal {token, id, approve}   lost access: appeal, owner decides
 //   owner.approve {token, username} | owner.reject {token, username}   an application (join makes one: {ok, pending:true})
 //   state {token}                 -> {ok, role, board, events, me? | clippers?}
 //   reason {token, reason, until} (clipper) | reason.end {token} (clipper)
@@ -43,10 +44,11 @@
 //   refusals: {ok:false, error:"bad_code"|"bad_username"|"tiktok_not_found"|"taken"|"removed"|"invalid"|"forbidden"|"limited"|"bad_request"}
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
+import { lastShredboundPosts, withShredboundViews } from "./board.js";
 import { accessStatus, boardFor, cleanUsername, clipRule, daily, postStats, postView, summarize } from "./board.js";
 import { cleanEmail, sendMail } from "./mail.ts";
 import { cleanInstagram, detailDue, newest, parseInstagramEmbed, parseTikTokEmbed, parseTikTokProfile, parseTikTokVideo, rollTotal } from "./scan.js";
-import { WELCOME_SUBJECT, welcomeMailText } from "./welcome.ts";
+import { appealApprovedText, WELCOME_SUBJECT, welcomeMailText } from "./welcome.ts";
 
 const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 
@@ -239,19 +241,11 @@ async function events() {
   return rows.map((e: Record<string, unknown>) => ({ id: e.id, title: e.title, details: e.details, prize: e.prize, startsAt: e.starts_at, endsAt: e.ends_at }));
 }
 
-// The newest post a scan has seen for each clipper (a deleted video still counts as posted):
-// the readings' newest video, and every post kept in clipper_videos.
-// A post or reel on their Instagram counts as clipping too (William, 2026-11-23).
-function lastVideos(snaps: { username: string; last_video_at: string | null; ig_last_post_at?: string | null }[], posts: Record<string, any>[] = []) {
-  const out = new Map<string, string>();
-  const see = (u: string, t: string | null | undefined) => {
-    if (!t) return;
-    const iso = new Date(t).toISOString();
-    if (!out.has(u) || iso > out.get(u)!) out.set(u, iso);
-  };
-  for (const s of snaps) { see(s.username, s.last_video_at); see(s.username, s.ig_last_post_at); }
-  for (const p of posts) see(p.username, p.posted_at);
-  return out;
+// The newest Shredbound post the scan has seen for each clipper (a deleted video
+// still counts as posted). Only a post whose caption names the game counts
+// (William, 2026-11-28): the readings' plain "newest video" no longer does.
+function lastVideos(_snaps: unknown[], posts: Record<string, any>[] = []) {
+  return lastShredboundPosts(posts).last as Map<string, string>;
 }
 
 // One clipper's Instagram as the dashboard shows it: the newest reading, the one
@@ -336,7 +330,8 @@ async function state(w: Who) {
   const accs = await accounts(w.role === "owner");
   const snaps = await snapshots();
   const live = accs.filter(a => !a.removed_at);
-  const summary = summarize(live, snaps);
+  const allRows = await postRows(live.map(a => a.username));
+  const summary = withShredboundViews(summarize(live, snaps), allRows) as ReturnType<typeof summarize>;
   const board = boardFor(w.role === "clipper" ? w.username : "", summary);
   delete (board as Record<string, unknown>).me;
   const out: Record<string, unknown> = { ok: true, role: w.role, board, events: await events() };
@@ -352,7 +347,10 @@ async function state(w: Who) {
     out.me = {
       ...boardFor(a.username, summary).me,
       handle: handleOf(a),
-      access: accessView(a, cs.get(id[0]), ds.get(id[0]), videos.get(a.username) ?? null, rs),
+      access: {
+        ...accessView(a, cs.get(id[0]), ds.get(id[0]), videos.get(a.username) ?? null, rs),
+        appeal: (await supabase.from("clipper_appeals").select("status, created_at").eq("username", a.username).order("created_at", { ascending: false }).limit(1).maybeSingle()).data ?? null,
+      },
       instagram: instagramView(a.instagram, snaps, a.username),
       posts,
       stats: postStats(posts, a.joined_at),
@@ -361,6 +359,8 @@ async function state(w: Who) {
     const ids = accs.map(a => Number(a.game_code_id)).filter(Boolean);
     const [cs, ds, rs] = await Promise.all([codes(ids), devices(ids), reasons()]);
     out.playtesters = await playtesters(ids);
+    out.appeals = ((must(await supabase.from("clipper_appeals").select("id, username, message, created_at, status").order("created_at", { ascending: false }).limit(200)) ?? []) as
+      { id: number; username: string; message: string; created_at: string; status: string }[]).map(a => ({ id: a.id, username: a.username, message: a.message, createdAt: a.created_at, status: a.status }));
     out.applications = ((must(await supabase.from("clipper_accounts").select("username, email, applied_at, status").in("status", ["pending", "rejected"]).order("applied_at", { ascending: false })) ?? []) as
       { username: string; email: string | null; applied_at: string | null; status: string }[]).map(a => ({ username: a.username, email: a.email, appliedAt: a.applied_at, status: a.status }));
     out.clippers = accs.map(a => {
@@ -394,7 +394,7 @@ async function profile(username: string, owner: boolean) {
   if (!a) return null;
   const id = a.game_code_id ? [Number(a.game_code_id)] : [];
   const [snaps, rows, cs, ds, rs] = await Promise.all([snapshots(120, [username]), postRows([username]), codes(id), devices(id), reasons([username])]);
-  const row = summarize([a], snaps).rows[0];
+  const row = (withShredboundViews(summarize([a], snaps), rows) as ReturnType<typeof summarize>).rows[0];
   const posts = rows.map(postView);
   const good = snaps.filter((x: Snap) => x.ok);
   return {
@@ -488,6 +488,20 @@ async function makeGameCode(username: string): Promise<string> {
   return gameCode;
 }
 
+// A short plain mail from the Shredbound account (appeal answers). Never throws.
+async function sendNote(to: string, subject: string, body: string): Promise<boolean> {
+  const password = (Deno.env.get("MAIL_APP_PASSWORD") ?? "").replace(/\s+/g, "");
+  const user = (Deno.env.get("MAIL_USER") ?? "shredboundofficial@gmail.com").trim();
+  if (!password) return false;
+  try {
+    await sendMail({ user, password, fromName: "Shredbound" }, { to, subject, text: body });
+    return true;
+  } catch (e) {
+    console.error("note mail:", String((e as Error)?.message ?? e));
+    return false;
+  }
+}
+
 // Mails a clipper their code, the dashboard link and the home-screen steps.
 // Never fails the caller: the result is kept on the account for the owner to see.
 async function sendWelcome(username: string, email: string, code: string): Promise<boolean> {
@@ -526,6 +540,7 @@ async function enforce3Days(usernames: string[]) {
   const ids = accs.map(a => Number(a.game_code_id));
   const [cs, ds, rs, snaps, rows] = await Promise.all([codes(ids), devices(ids), reasons(accs.map(a => a.username)), snapshots(30), postRows(accs.map(a => a.username))]);
   const videos = lastVideos(snaps, rows);
+  const unread = lastShredboundPosts(rows).unread;
   const lost: string[] = [];
   for (const a of accs) {
     const code = cs.get(Number(a.game_code_id));
@@ -539,6 +554,9 @@ async function enforce3Days(usernames: string[]) {
       lastPlayedAt: ds.get(Number(a.game_code_id))?.lastPlayedAt ?? null,
     });
     if (!rule.revoke) continue;
+    // A newer post whose caption was not read yet might be a Shredbound clip: wait.
+    const pending = unread.get(a.username);
+    if (pending && (!videos.get(a.username) || pending > videos.get(a.username)!)) continue;
     const now = new Date().toISOString();
     must(await supabase.from("access_codes").update({ revoked_at: now, revoked_reason: "inactive" }).eq("id", code.id).is("revoked_at", null));
     must(await supabase.from("clipper_accounts").update({ lost_access_at: now }).eq("username", a.username));
@@ -774,6 +792,16 @@ Deno.serve(async req => {
       return s ? json(req, s) : json(req, { ok: false, error: "invalid" });
     }
 
+    if (action === "appeal") {
+      if (w.role !== "clipper") return json(req, { ok: false, error: "forbidden" }, 403);
+      const message = text(body.message, 1000);
+      if (message.length < 3) return json(req, { ok: false, error: "bad_request" }, 400);
+      const { data: open } = await supabase.from("clipper_appeals").select("id").eq("username", w.username).eq("status", "pending").maybeSingle();
+      if (open) must(await supabase.from("clipper_appeals").update({ message, created_at: new Date().toISOString() }).eq("id", open.id));
+      else must(await supabase.from("clipper_appeals").insert({ username: w.username, message }));
+      return json(req, { ok: true });
+    }
+
     if (action === "reason" || action === "reason.end") {
       if (w.role !== "clipper") return json(req, { ok: false, error: "forbidden" }, 403);
       const now = Date.now();
@@ -877,6 +905,20 @@ Deno.serve(async req => {
         const { data: a } = await supabase.from("clipper_accounts").select("username, email, game_code").eq("username", username ?? "").maybeSingle();
         if (!a?.email || !a.game_code) return json(req, { ok: false, error: "not_found" }, 404);
         return json(req, { ok: await sendWelcome(a.username, a.email, a.game_code) });
+      }
+      if (action === "owner.appeal") {
+        // Approve: game access back (the 3 days restart from now) and a short mail.
+        const id = Number(body.id);
+        const { data: ap } = await supabase.from("clipper_appeals").select("id, username, status").eq("id", Number.isSafeInteger(id) ? id : 0).maybeSingle();
+        if (!ap || ap.status !== "pending") return json(req, { ok: false, error: "not_found" }, 404);
+        const approve = body.approve === true;
+        if (approve) await setAccess(ap.username, true);
+        must(await supabase.from("clipper_appeals").update({ status: approve ? "approved" : "rejected", decided_at: new Date().toISOString() }).eq("id", ap.id));
+        if (approve) {
+          const { data: acc } = await supabase.from("clipper_accounts").select("email").eq("username", ap.username).maybeSingle();
+          if (acc?.email) await sendNote(acc.email, "Your Shredbound access is back", appealApprovedText(ap.username));
+        }
+        return json(req, { ok: true });
       }
       if (action === "owner.reason.end") {
         const id = Number(body.id);

@@ -140,3 +140,14 @@ What William wants:
 - The Shredbound dashboard (`~/Projects/shredbound-dashboard`, https://xoxy123.github.io/shredbound-dashboard/)
   has sales (Stripe), the funnel and codes. Its `funnel` function reads `clipper_snapshots`.
 - Game: `~/Dev/shredbound`.
+
+## 2026-11-28: only videos about Shredbound count; appeals
+
+- A post counts only when its caption names the game (`/shre?d?bound/i`, e.g. #shredbound):
+  for the 3-day rule (`lastShredboundPosts` in board.js) and for the leaderboard's views
+  (`withShredboundViews`: "Most views" = views on Shredbound posts, "Most improved" = views
+  on Shredbound posts from the last 7 days). A newer post whose caption is not read yet
+  holds the rule back for that clipper.
+- Appeals: a clipper who lost access writes an appeal in My account (`appeal`); the owner's
+  Appeals tab approves (access back, 3 days restart, a mail) or rejects (`owner.appeal`).
+  Table `clipper_appeals` (migration 0008).

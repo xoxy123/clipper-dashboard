@@ -30,9 +30,23 @@ export function welcomeMailText(tiktok: string, code: string): string {
     "3. Scroll down and tap \"Add to Home Screen\", then \"Add\".",
     "4. Open it from the Shredbound icon on your home screen and enter your code.",
     "",
-    "The rule: post a TikTok at least every 3 days. If you play Shredbound and haven't posted for 3 days, your code stops working. Can't post for a while? Give a reason in the dashboard.",
+    "The rule: post a video about Shredbound (put #shredbound in the caption) at least every 3 days. Only videos about Shredbound count. If you play Shredbound and haven't posted one for 3 days, your code stops working. Can't post for a while? Give a reason in the dashboard.",
     "",
     "Enjoy the art of Shredbound brother! ❤️",
+    "",
+    "/Shredbound team",
+  ].join("\n");
+}
+
+// The mail when the owner approves an appeal (William, 2026-11-28).
+export function appealApprovedText(tiktok: string): string {
+  return [
+    `Hello @${tiktok},`,
+    "",
+    "Your appeal is approved and your Shredbound access is back. Your code works in the game again.",
+    "",
+    "Remember: post a video about Shredbound (#shredbound in the caption) at least every 3 days. Only videos about Shredbound count.",
+    DASHBOARD_URL,
     "",
     "/Shredbound team",
   ].join("\n");
