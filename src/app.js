@@ -1,5 +1,5 @@
 import { call } from './api.js';
-import { boards, myAccount, events, clippersAdmin, playtestersAdmin, applicationsAdmin, appealsAdmin, clipperProfile, joinForm, nav, date, TABS } from './view.js';
+import { boards, farm, myAccount, events, clippersAdmin, playtestersAdmin, applicationsAdmin, appealsAdmin, clipperProfile, joinForm, nav, date, TABS } from './view.js';
 const $ = id => document.getElementById(id);
 const main = $('main'), who = $('who'), logout = $('logout'), scan = $('scan'), tabs = $('tabs'), toast = $('toast');
 const KEY = 'clippers.token';
@@ -47,6 +47,10 @@ function render() {
   if (!data) return;
   const t = tab(), owner = data.role === 'owner', user = profileUser();
   tabs.hidden = false; tabs.innerHTML = nav(data.role, t);
+  if (owner && t === 'farm') {
+    main.innerHTML = farm(data.role, data.board);
+    return;
+  }
   if (user) {
     const p = profiles.get(user);
     main.innerHTML = p ? clipperProfile(p) : '<div class="loading">Loading profile…</div>';

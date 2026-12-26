@@ -38,7 +38,7 @@ export const APPEAL = 'To appeal, DM <b>willll0838</b> on Discord or mail <a hre
 
 // ------------------------------------------------------------------ frame
 
-export const TABS = { clipper: [['board', 'Leaderboard'], ['account', 'My account'], ['events', 'Events']], owner: [['applications', 'Applications'], ['appeals', 'Appeals'], ['board', 'Leaderboard'], ['events', 'Events'], ['clippers', 'Clippers'], ['playtesters', 'Playtesters']] };
+export const TABS = { clipper: [['board', 'Leaderboard'], ['account', 'My account'], ['events', 'Events']], owner: [['applications', 'Applications'], ['appeals', 'Appeals'], ['board', 'Leaderboard'], ['events', 'Events'], ['clippers', 'Clippers'], ['playtesters', 'Playtesters'], ['farm', 'Farm']] };
 export const nav = (role, current) => TABS[role].map(([id, label]) => `<a href="#${id}"${id === current ? ' aria-current="page"' : ''}>${label}</a>`).join('');
 
 // ------------------------------------------------------------------ leaderboard
@@ -61,6 +61,40 @@ export function boards(b, me = '', owner = false) {
   return `<section aria-labelledby="lb"><div class="section-head"><h1 id="lb">Leaderboard</h1><span class="eyebrow">${b.total} clipper${b.total === 1 ? '' : 's'} · updated daily</span></div>
 <div class="boards"><article class="board"><h2>Most views</h2><p class="rule muted">Total views on their videos about Shredbound (#shredbound in the caption).${owner ? ' Click a name for their profile.' : ''}</p>${views}${fullTable(b.viewsBoard, me, [['Views', r => num(r.views)]], owner)}</article>
 <article class="board"><h2>Most improved</h2><p class="rule muted">Views on Shredbound videos posted in the last 7 days.</p>${improved}${fullTable(b.improvedBoard, me, [['Gained', r => signed(r.gained)]], owner)}</article></div></section>`;
+}
+
+// Owner only. Use complete boards, never podium rows, account details or codes.
+export function farm(role, board) {
+  if (role !== 'owner') return '';
+  const scan = Date.parse(board.lastScan);
+  const social = [];
+  function total(rows, key, metric) {
+    if (!Number.isFinite(scan) || !Array.isArray(rows) || !rows.length || rows.length !== board.total ||
+        !rows.every(row => Number.isSafeInteger(row[key]) && row[key] >= 0)) return;
+    const value = rows.reduce((sum, row) => sum + row[key], 0);
+    if (Number.isSafeInteger(value)) social.push({ platform: 'TikTok', metric, value });
+  }
+  total(board.viewsBoard, 'views', 'Shredbound clip views');
+  total(board.improvedBoard, 'gained', 'Views on clips posted in the last 7 days');
+  let url = 'http://127.0.0.1:47329/?company=shredbound';
+  if (social.length) {
+    const asOf = new Date(scan).toISOString();
+    url += '#metrics=' + encodeURIComponent(JSON.stringify({
+      company: 'shredbound', source: 'Shredbound Clippers', asOf,
+      period: 'Leaderboard · last scan ' + asOf.slice(0, 10), social
+    }));
+  }
+  return `<section aria-labelledby="farm-title">
+    <div class="section-head"><h1 id="farm-title">Farm</h1><span class="eyebrow">Owner only</span></div>
+    <article class="board"><h2>Shredbound · TikTok</h2>
+      <p class="rule muted">Farm runs on this Mac. Jack is your coach. Marketing plans your next post and Analyst tracks how Shredbound clips perform.</p>
+      ${social.length ? `<p class="eyebrow">Last scan · ${date(board.lastScan)}</p>
+        ${social.map(m => `<p><strong>${full.format(m.value)}</strong> · ${m.metric}</p>`).join('')}` :
+        '<p>No complete scan to share yet.</p>'}
+      <p class="rule muted">Only the totals shown here and the scan date go to Farm when you open it.</p>
+      <div class="row-actions"><a class="primary" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Open Farm ↗</a></div>
+    </article>
+  </section>`;
 }
 
 // ------------------------------------------------------------------ my account
