@@ -12,7 +12,7 @@ test('Farm is owner-only and carries the complete Shredbound board totals', () =
   const html = farm('owner', board);
   assert.match(html, /target="_blank" rel="noopener noreferrer"/);
   const url = new URL(html.match(/href="([^"]+)"/)[1]);
-  assert.equal(url.origin + url.search, 'http://127.0.0.1:47329?company=shredbound');
+  assert.equal(url.origin + url.search, 'https://dashboard-farm-wille.gabriel-erikss137086.chatgpt.site?company=shredbound');
   const metrics = JSON.parse(decodeURIComponent(url.hash.slice(9)));
   assert.deepEqual(metrics.social.map(m => m.value), [25, 4]);
   assert.doesNotMatch(JSON.stringify(metrics), /PRIVATE|username|previous/);

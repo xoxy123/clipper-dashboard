@@ -76,7 +76,7 @@ export function farm(role, board) {
   }
   total(board.viewsBoard, 'views', 'Shredbound clip views');
   total(board.improvedBoard, 'gained', 'Views on clips posted in the last 7 days');
-  let url = 'http://127.0.0.1:47329/?company=shredbound';
+  let url = 'https://dashboard-farm-wille.gabriel-erikss137086.chatgpt.site/?company=shredbound';
   if (social.length) {
     const asOf = new Date(scan).toISOString();
     url += '#metrics=' + encodeURIComponent(JSON.stringify({
@@ -87,7 +87,7 @@ export function farm(role, board) {
   return `<section aria-labelledby="farm-title">
     <div class="section-head"><h1 id="farm-title">Farm</h1><span class="eyebrow">Owner only</span></div>
     <article class="board"><h2>Shredbound · TikTok</h2>
-      <p class="rule muted">Farm runs on this Mac. Jack is your coach. Marketing plans your next post and Analyst tracks how Shredbound clips perform.</p>
+      <p class="rule muted">Open your private Farm to plan the next post with Finn, review Shredbound clip performance with Freya or talk to Jack, your coach.</p>
       ${social.length ? `<p class="eyebrow">Last scan · ${date(board.lastScan)}</p>
         ${social.map(m => `<p><strong>${full.format(m.value)}</strong> · ${m.metric}</p>`).join('')}` :
         '<p>No complete scan to share yet.</p>'}
