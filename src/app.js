@@ -1,5 +1,5 @@
 import { call } from './api.js';
-import { boards, farm, myAccount, events, clippersAdmin, playtestersAdmin, applicationsAdmin, appealsAdmin, clipperProfile, joinForm, nav, date, TABS } from './view.js';
+import { boards, farm, farmOrigin, farmSnapshot, myAccount, events, clippersAdmin, playtestersAdmin, applicationsAdmin, appealsAdmin, clipperProfile, joinForm, nav, date, TABS } from './view.js';
 const $ = id => document.getElementById(id);
 const main = $('main'), who = $('who'), logout = $('logout'), scan = $('scan'), tabs = $('tabs'), toast = $('toast');
 const KEY = 'clippers.token';
@@ -48,7 +48,24 @@ function render() {
   const t = tab(), owner = data.role === 'owner', user = profileUser();
   tabs.hidden = false; tabs.innerHTML = nav(data.role, t);
   if (owner && t === 'farm') {
-    main.innerHTML = farm(data.role, data.board);
+    // Never replace an open chat when the owner data refreshes.
+    const frame = $('farm-frame');
+    if (!frame) {
+      main.innerHTML = farm(data.role, data.board);
+      const initial = $('farm-frame');
+      let previous = JSON.stringify(farmSnapshot(data.role, data.board));
+      initial.updateTotals = () => {
+        if (!initial.isConnected || data?.role !== 'owner' || tab() !== 'farm') return;
+        const snapshot = farmSnapshot(data.role, data.board);
+        const next = JSON.stringify(snapshot);
+        if (!snapshot || next === previous) return;
+        initial.contentWindow.postMessage({ type: 'farm-metrics', data: snapshot }, farmOrigin);
+        previous = next;
+      };
+      initial.addEventListener('load', () => { initial.dataset.loaded = 'true'; initial.updateTotals(); });
+    } else if (frame.dataset.loaded) {
+      frame.updateTotals();
+    }
     return;
   }
   if (user) {

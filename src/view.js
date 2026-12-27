@@ -64,8 +64,8 @@ export function boards(b, me = '', owner = false) {
 }
 
 // Owner only. Use complete boards, never podium rows, account details or codes.
-export function farm(role, board) {
-  if (role !== 'owner') return '';
+export function farmSnapshot(role, board) {
+  if (role !== 'owner') return null;
   const scan = Date.parse(board.lastScan);
   const social = [];
   function total(rows, key, metric) {
@@ -76,25 +76,21 @@ export function farm(role, board) {
   }
   total(board.viewsBoard, 'views', 'Shredbound clip views');
   total(board.improvedBoard, 'gained', 'Views on clips posted in the last 7 days');
-  let url = 'https://dashboard-farm-wille.gabriel-erikss137086.chatgpt.site/?company=shredbound';
-  if (social.length) {
-    const asOf = new Date(scan).toISOString();
-    url += '#metrics=' + encodeURIComponent(JSON.stringify({
-      company: 'shredbound', source: 'Shredbound Clippers', asOf,
-      period: 'Leaderboard · last scan ' + asOf.slice(0, 10), social
-    }));
-  }
-  return `<section aria-labelledby="farm-title">
-    <div class="section-head"><h1 id="farm-title">Farm</h1><span class="eyebrow">Owner only</span></div>
-    <article class="board"><h2>Shredbound · TikTok</h2>
-      <p class="rule muted">Open your private Farm to plan the next post with Finn, review Shredbound clip performance with Freya or talk to Jack, your coach.</p>
-      ${social.length ? `<p class="eyebrow">Last scan · ${date(board.lastScan)}</p>
-        ${social.map(m => `<p><strong>${full.format(m.value)}</strong> · ${m.metric}</p>`).join('')}` :
-        '<p>No complete scan to share yet.</p>'}
-      <p class="rule muted">Only the totals shown here and the scan date go to Farm when you open it.</p>
-      <div class="row-actions"><a class="primary" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Open Farm ↗</a></div>
-    </article>
-  </section>`;
+  if (!social.length) return null;
+  const asOf = new Date(scan).toISOString();
+  return {
+    company: 'shredbound', source: 'Shredbound Clippers', asOf,
+    period: 'Leaderboard · last scan ' + asOf.slice(0, 10), social
+  };
+}
+
+export const farmOrigin = 'https://shredbound-dashboard.gabriel-erikss137086.chatgpt.site';
+export function farm(role, board) {
+  if (role !== 'owner') return '';
+  const snapshot = farmSnapshot(role, board);
+  const url = farmOrigin + '/farm/?company=shredbound' +
+    (snapshot ? '#metrics=' + encodeURIComponent(JSON.stringify(snapshot)) : '');
+  return `<iframe id="farm-frame" src="${esc(url)}" title="Shredbound Clippers · Farm" referrerpolicy="no-referrer"></iframe>`;
 }
 
 // ------------------------------------------------------------------ my account
